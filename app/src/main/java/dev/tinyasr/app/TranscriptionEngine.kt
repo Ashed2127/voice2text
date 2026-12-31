@@ -40,6 +40,10 @@ class TranscriptionEngine(private val context: Context) {
     private val _state = MutableStateFlow(TranscriptState())
     val state: StateFlow<TranscriptState> = _state
 
+    /** Live mic input level, 0..1 (RMS normalized), for the UI meter. */
+    private val _level = MutableStateFlow(0f)
+    val level: StateFlow<Float> = _level
+
     private val recorder = AudioRecorder(
         context,
         onChunk = { pcm, n -> feedAudio(pcm, n) },
@@ -163,7 +167,9 @@ class TranscriptionEngine(private val context: Context) {
         // Snapshot: the recorder reuses its buffers, so the array must be copied
         // before handing it to the worker thread.
         val snapshot = pcm.copyOf(n)
-        applyGain(snapshot, n)
+        val rms = chunkRms(snapshot, n)
+        _level.value = (rms / 0.25).coerceIn(0.0, 1.0).toFloat()
+        applyGain(snapshot, n, rms)
         worker.post {
             if (!listening.get()) return@post
             try {
@@ -183,18 +189,21 @@ class TranscriptionEngine(private val context: Context) {
         }
     }
 
-    /**
-     * Auto-gain: boosts quiet chunks toward [TARGET_RMS] (max [MAX_GAIN]) so soft
-     * speech crosses the Silero VAD threshold. Chunks below [NOISE_FLOOR] are
-     * treated as silence and left alone to avoid amplifying the noise floor.
-     */
-    private fun applyGain(pcm: ShortArray, n: Int) {
+    private fun chunkRms(pcm: ShortArray, n: Int): Double {
         var sum = 0.0
         for (i in 0 until n) {
             val v = pcm[i] / 32768.0
             sum += v * v
         }
-        val rms = kotlin.math.sqrt(sum / n)
+        return kotlin.math.sqrt(sum / n)
+    }
+
+    /**
+     * Auto-gain: boosts quiet chunks toward [TARGET_RMS] (max [MAX_GAIN]) so soft
+     * speech crosses the Silero VAD threshold. Chunks below [NOISE_FLOOR] are
+     * treated as silence and left alone to avoid amplifying the noise floor.
+     */
+    private fun applyGain(pcm: ShortArray, n: Int, rms: Double) {
         if (rms < NOISE_FLOOR || rms >= TARGET_RMS) return
         val gain = (TARGET_RMS / rms).coerceAtMost(MAX_GAIN)
         for (i in 0 until n) {
@@ -311,6 +320,7 @@ class TranscriptionEngine(private val context: Context) {
     private fun stopInternal() {
         listening.set(false)
         recorder.stop()
+        _level.value = 0f
         val s = session
         session = 0L
         if (s != 0L) {

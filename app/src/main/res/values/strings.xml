@@ -17,4 +17,5 @@
     <string name="btn_clear">Clear</string>
     <string name="mic_permission_needed">Microphone permission is required for transcription.</string>
     <string name="error_prefix">Error: %1$s</string>
+    <string name="input_level">Input level</string>
 </resources>

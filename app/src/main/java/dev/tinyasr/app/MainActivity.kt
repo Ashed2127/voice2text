@@ -66,6 +66,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             engine.state.collectLatest { render(it) }
         }
+        lifecycleScope.launch {
+            engine.level.collectLatest { binding.levelBar.progress = (it * 1000).toInt() }
+        }
     }
 
     private var listening = false
