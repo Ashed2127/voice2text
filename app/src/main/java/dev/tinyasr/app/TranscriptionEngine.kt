@@ -160,22 +160,45 @@ class TranscriptionEngine(private val context: Context) {
 
     private fun feedAudio(pcm: ShortArray, n: Int) {
         if (!listening.get()) return
+        // Snapshot: the recorder reuses its buffers, so the array must be copied
+        // before handing it to the worker thread.
+        val snapshot = pcm.copyOf(n)
+        applyGain(snapshot, n)
         worker.post {
             if (!listening.get()) return@post
             try {
                 if (session == 0L) {
                     if (autoMode && lidLoaded) {
-                        for (i in 0 until n) lidPcm.add(pcm[i])
+                        for (i in 0 until n) lidPcm.add(snapshot[i])
                         if (lidPcm.size >= LID_DETECT_SAMPLES) detectAndOpenSession()
                     }
                     // explicit modes open their session synchronously in startInternal,
                     // so session == 0 here only happens in AUTO before detection.
                 } else {
-                    pushSession(pcm, n)
+                    pushSession(snapshot, n)
                 }
             } catch (e: Throwable) {
                 postError("Native error: ${e.message}")
             }
+        }
+    }
+
+    /**
+     * Auto-gain: boosts quiet chunks toward [TARGET_RMS] (max [MAX_GAIN]) so soft
+     * speech crosses the Silero VAD threshold. Chunks below [NOISE_FLOOR] are
+     * treated as silence and left alone to avoid amplifying the noise floor.
+     */
+    private fun applyGain(pcm: ShortArray, n: Int) {
+        var sum = 0.0
+        for (i in 0 until n) {
+            val v = pcm[i] / 32768.0
+            sum += v * v
+        }
+        val rms = kotlin.math.sqrt(sum / n)
+        if (rms < NOISE_FLOOR || rms >= TARGET_RMS) return
+        val gain = (TARGET_RMS / rms).coerceAtMost(MAX_GAIN)
+        for (i in 0 until n) {
+            pcm[i] = (pcm[i] * gain).toInt().coerceIn(-32768, 32767).toShort()
         }
     }
 
@@ -342,5 +365,10 @@ class TranscriptionEngine(private val context: Context) {
         private const val CHUNK = 2048
         private const val LID_DETECT_SAMPLES = 3 * AudioRecorder.SAMPLE_RATE // ~3 s of audio
         private const val LID_MIN_PROB = 0.5f
+
+        // Auto-gain targets (linear amplitude, RMS of full-scale PCM)
+        private const val TARGET_RMS = 0.08
+        private const val MAX_GAIN = 8.0
+        private const val NOISE_FLOOR = 0.002
     }
 }
