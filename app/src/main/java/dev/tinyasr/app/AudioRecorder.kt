@@ -3,7 +3,6 @@ package dev.tinyasr.app
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import kotlin.math.max
@@ -28,9 +27,7 @@ class AudioRecorder(
     @SuppressLint("MissingPermission") // caller guarantees RECORD_AUDIO granted
     fun start() {
         stop()
-        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val nativeRate = am.getProperty(AudioManager.PROPERTY_INPUT_SAMPLE_RATE)
-            ?.toIntOrNull()?.takeIf { it > 0 } ?: AudioRecorder.SAMPLE_RATE
+        val nativeRate = PREFERRED_RATES.firstOrNull { rateSupported(it) } ?: SAMPLE_RATE
         resampler = if (nativeRate == SAMPLE_RATE) null else Resampler(nativeRate, SAMPLE_RATE)
 
         val minBuf = AudioRecord.getMinBufferSize(
@@ -104,9 +101,13 @@ class AudioRecorder(
         resampler = null
     }
 
+    private fun rateSupported(rate: Int): Boolean =
+        AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT) > 0
+
     companion object {
         const val SAMPLE_RATE = 16000
         private const val CHUNK = 2048 // ~128 ms at 16 kHz
+        private val PREFERRED_RATES = intArrayOf(SAMPLE_RATE, 48000, 44100, 32000, 24000, 22050, 8000)
     }
 }
 
