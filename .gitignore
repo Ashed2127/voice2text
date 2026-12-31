@@ -18,6 +18,8 @@ signing.properties
 local.properties
 
 # Rust / native build artifacts
+# native/tinyasr is cloned at a pinned commit by scripts/build-native.sh
+native/tinyasr/
 native/tinyasr/target/
 **/target/
 Cargo.lock.bak
