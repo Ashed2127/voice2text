@@ -1,9 +1,9 @@
 package dev.tinyasr.app
 
-/** Loads libtinyasr_android.so and exposes the TinyASR C API (include/tinyasr.h, include/tinylid.h). */
+/** Loads libtinyasr_jni.so and exposes the TinyASR C API (include/tinyasr.h, include/tinylid.h). */
 object TinyAsrNative {
     init {
-        System.loadLibrary("tinyasr_android")
+        System.loadLibrary("tinyasr_jni")
     }
 
     // ---- shared settings ----
