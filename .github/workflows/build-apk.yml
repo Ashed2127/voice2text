@@ -1,0 +1,94 @@
+name: Build debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+env:
+  TINYASR_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+  NDK_VERSION: "27.2.12479018"
+  ABIS: arm64-v8a
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out app repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platforms and NDK
+        run: |
+          sdkmanager --install \
+            "platforms;android-36.1" \
+            "build-tools;36.1.0" \
+            "ndk;${NDK_VERSION}"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo and Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/tinyasr/target
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-deps-${{ hashFiles('native/tinyasr/Cargo.toml', 'app/build.gradle.kts', 'build.gradle.kts') }}
+          restore-keys: ${{ runner.os }}-deps-
+
+      - name: Set up Gradle wrapper
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Download and verify models
+        run: |
+          scripts/download-models.sh
+          scripts/verify-models.sh
+
+      - name: Build TinyASR native library
+        run: scripts/build-native.sh
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Collect build metadata
+        run: |
+          {
+            echo "app_commit=$(git rev-parse HEAD)"
+            echo "tinyasr_commit=${TINYASR_COMMIT}"
+            echo "tinyasr_repo=https://github.com/dkaraush/tinyasr"
+            echo "ndk_version=${NDK_VERSION}"
+            echo "abis=${ABIS}"
+            echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "--- model sha256 (gz downloads) ---"
+            cat models/SHA256SUMS
+            echo "--- model files bundled in APK (assets) ---"
+            ls -l app/src/main/assets/models
+            sha256sum app/src/main/assets/models/*
+          } > build-metadata.txt
+          cat build-metadata.txt
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            build-metadata.txt
+          retention-days: 30

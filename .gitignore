@@ -1,0 +1,43 @@
+# Gradle / Android build outputs
+.gradle/
+build/
+app/build/
+.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+signing.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Local SDK/NDK config
+local.properties
+
+# Rust / native build artifacts
+native/tinyasr/target/
+**/target/
+Cargo.lock.bak
+
+# Models: downloaded at build time, never committed (see scripts/download-models.sh)
+models/*.gz
+models/*.tzf
+models/*.onnx
+models/*.bin
+app/src/main/assets/models/
+!models/SHA256SUMS
+
+# Reference clone of upstream (kept locally only)
+upstream-tinyasr/
+
+# Secrets / env
+.env
+*.env
+secrets.properties
+
+# OS
+.DS_Store
+Thumbs.db
