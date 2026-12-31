@@ -39,7 +39,16 @@ echo "NDK: $NDK"
 if [ ! -d "$TINYASR_DIR/.git" ]; then
     echo "== fetching TinyASR @ $TINYASR_COMMIT (sparse)"
     mkdir -p "$(dirname "$TINYASR_DIR")"
-    git clone --quiet --filter=blob:none --no-checkout "$UPSTREAM_REPOSITORY" "$TINYASR_DIR"
+    TMP_CLONE="$(mktemp -d)/tinyasr"
+    git clone --quiet --filter=blob:none --no-checkout "$UPSTREAM_REPOSITORY" "$TMP_CLONE"
+    if [ -d "$TINYASR_DIR" ]; then
+        # Directory already exists (e.g. a restored cargo target/ cache) but has
+        # no .git — graft the clone's git dir into it instead of failing.
+        mv "$TMP_CLONE/.git" "$TINYASR_DIR/.git"
+        rm -rf "$TMP_CLONE"
+    else
+        mv "$TMP_CLONE" "$TINYASR_DIR"
+    fi
 fi
 cd "$TINYASR_DIR"
 # ensure the sparse checkout covers the crate + headers (idempotent)
