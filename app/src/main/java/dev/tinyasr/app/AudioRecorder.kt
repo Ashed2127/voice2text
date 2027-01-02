@@ -52,6 +52,13 @@ class AudioRecorder(
             onError("AudioRecord failed to initialize (state=${rec.state})")
             return
         }
+        try {
+            rec.startRecording()
+        } catch (e: Exception) {
+            rec.release()
+            onError("AudioRecord startRecording failed: ${e.message}")
+            return
+        }
         record = rec
         running = true
         thread = Thread({ readLoop(rec) }, "audio-capture").also { it.start() }
@@ -67,8 +74,9 @@ class AudioRecorder(
                 -1
             }
             if (n <= 0) {
-                if (n == AudioRecord.ERROR_INVALID_OPERATION || n == AudioRecord.ERROR_BAD_VALUE) {
-                    postError("AudioRecord read error $n")
+                if (n < 0) {
+                    // Any read error is fatal; don't report shutdown races as errors.
+                    if (running) postError("AudioRecord read error $n")
                     break
                 }
                 continue
@@ -90,12 +98,13 @@ class AudioRecorder(
 
     fun stop() {
         running = false
-        thread?.join(500)
-        thread = null
+        // Stop the recorder first so a blocked read() returns and the thread can exit.
         try {
             record?.stop()
         } catch (_: Exception) {
         }
+        thread?.join(1000)
+        thread = null
         record?.release()
         record = null
         resampler = null
